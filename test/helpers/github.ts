@@ -55,7 +55,7 @@ export function pullPayload(overrides: PullFixture = {}) {
     state: overrides.state ?? (merged ? "closed" : "open"),
     draft: overrides.draft ?? false,
     merged,
-    mergeable: overrides.mergeable ?? true,
+    mergeable: overrides.mergeable === undefined ? true : overrides.mergeable,
     mergeable_state: overrides.mergeableState ?? "clean",
     base: { ref: overrides.baseBranch ?? "main" },
     head: { sha: overrides.headSha ?? HEAD_SHA, ref: "contributor/docs" },
@@ -140,6 +140,7 @@ export function nockAnalysis(
     reviews?: ReviewFixture[];
     labels?: string[];
     comments?: { id: number; body: string; login: string }[];
+    mockRuns?: boolean;
   } = {},
 ): nock.Scope {
   const pull = pullPayload(options.pull);
@@ -180,6 +181,15 @@ export function nockAnalysis(
             name: check.name,
             status: check.status,
             conclusion: check.conclusion,
+            app: { slug: "github-actions", id: 15368 },
+            head_sha: pull.head.sha,
+            check_suite: {
+              id: check.name.startsWith("Verify")
+                ? 101
+                : check.name === "Review dependencies"
+                  ? 103
+                  : 102,
+            },
           })),
         ),
       }),
@@ -219,6 +229,30 @@ export function nockAnalysis(
       pageHeaders,
     );
 
+  if (options.mockRuns !== false)
+    github
+      .persist()
+      .get(`/repos/${TARGET_OWNER}/${TARGET_REPOSITORY}/actions/runs`)
+      .query(true)
+      .reply(
+        200,
+        () => ({
+          total_count: 3,
+          workflow_runs: ["ci", "codeql", "dependency-review"].map((file, i) => ({
+            id: 501 + i,
+            path: `.github/workflows/${file}.yml`,
+            run_number: 100,
+            run_attempt: 1,
+            check_suite_id: 101 + i,
+            event: "pull_request",
+            status: "completed",
+            conclusion: "success",
+            head_sha: pull.head.sha,
+            pull_requests: [{ number: pull.number, head: pull.head, base: pull.base }],
+          })),
+        }),
+        pageHeaders,
+      );
   const uniqueReviewers = [...new Set(reviews.map((review) => review.user))];
   for (const user of uniqueReviewers) {
     const review = reviews.find((entry) => entry.user === user);

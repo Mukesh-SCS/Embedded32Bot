@@ -1,5 +1,5 @@
 import type { GitHubClient, RepoRef } from "../github/client.js";
-import { listWorkflowRunsForSha, rerunFailedJobs } from "../github/actions.js";
+import { listPrWorkflows, rerunFailedJobs } from "../github/actions.js";
 import { getPullRequest } from "../github/pull-requests.js";
 
 export async function runRerunCiCommand(
@@ -7,16 +7,14 @@ export async function runRerunCiCommand(
   target: RepoRef & { pull_number: number },
 ): Promise<string> {
   const pull = await getPullRequest(octokit, target);
-  const runs = await listWorkflowRunsForSha(octokit, {
-    owner: target.owner,
-    repo: target.repo,
-    head_sha: pull.headSha,
-  });
+  if (pull.state !== "open" || pull.merged) return "CI retries require an open pull request.";
+  const runs = await listPrWorkflows(octokit, target, pull);
   const failed = runs.filter(
     (run) =>
-      run.conclusion === "failure" ||
-      run.conclusion === "timed_out" ||
-      run.conclusion === "cancelled",
+      run.status === "completed" &&
+      (run.conclusion === "failure" ||
+        run.conclusion === "timed_out" ||
+        run.conclusion === "cancelled"),
   );
 
   if (failed.length === 0) {
@@ -33,5 +31,5 @@ export async function runRerunCiCommand(
     rerun.push(run.id);
   }
 
-  return `Reran failed jobs for workflow run(s): ${rerun.join(", ")}.`;
+  return `Requested a retry of failed jobs for workflow run(s): ${rerun.join(", ")}.`;
 }

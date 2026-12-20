@@ -3,6 +3,8 @@ import { registerCheckHandlers } from "./handlers/checks.js";
 import { registerCommentHandlers } from "./handlers/comments.js";
 import { registerPullRequestHandlers } from "./handlers/pull-request.js";
 import { registerReviewHandlers } from "./handlers/reviews.js";
+import { Coordinator } from "./services/coordination.js";
+import { createRefresh } from "./handlers/refresh.js";
 import { healthHandler } from "./health.js";
 
 export default (app: Probot, options?: ApplicationFunctionOptions): void => {
@@ -21,8 +23,10 @@ export default (app: Probot, options?: ApplicationFunctionOptions): void => {
     app.log.error({ err: error.message }, "Unhandled application error");
   });
 
-  registerPullRequestHandlers(app);
-  registerCommentHandlers(app);
-  registerReviewHandlers(app);
-  registerCheckHandlers(app);
+  const coordinator = new Coordinator();
+  const refresh = createRefresh(coordinator);
+  registerPullRequestHandlers(app, refresh);
+  registerCommentHandlers(app, coordinator);
+  registerReviewHandlers(app, refresh);
+  registerCheckHandlers(app, refresh);
 };

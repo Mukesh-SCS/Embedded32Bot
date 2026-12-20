@@ -1,7 +1,7 @@
 import type { Context } from "probot";
-import { TARGET_OWNER, TARGET_REPOSITORY } from "../config.js";
+import { isTarget, TARGET_OWNER, TARGET_REPOSITORY } from "../config.js";
 import { createIssueComment } from "../github/comments.js";
-import { denialForGitHubStatus, githubErrorFields } from "../github/errors.js";
+import { denialForGitHubStatus, githubErrorFields, safeGitHubError } from "../github/errors.js";
 import { getCollaboratorPermission } from "../github/permissions.js";
 import { authorizeCommand, type CommandName } from "../policy/authorization.js";
 import { isHelpCommand, renderHelp } from "./help.js";
@@ -32,7 +32,7 @@ export async function handleIssueComment(context: Context<"issue_comment.created
   if (!issue.pull_request) {
     return;
   }
-  if (repository.owner.login !== TARGET_OWNER || repository.name !== TARGET_REPOSITORY) {
+  if (!isTarget(repository)) {
     return;
   }
 
@@ -53,9 +53,11 @@ export async function handleIssueComment(context: Context<"issue_comment.created
     issue_number: issue.number,
   };
 
+  let replying = false;
   try {
     const reply = await executeCommand(context, parsed, target, callerLogin);
     if (reply) {
+      replying = true;
       await createIssueComment(context.octokit, {
         owner: target.owner,
         repo: target.repo,
@@ -74,10 +76,16 @@ export async function handleIssueComment(context: Context<"issue_comment.created
         command: parsed.name,
         github_status: fields.github_status,
         github_request_id: fields.github_request_id,
-        err: fields.message,
+        stage: replying ? "reply" : "execute",
       },
       "Command failed",
     );
+    // A reply failure after a successful merge must not become a false denial.
+    if (replying)
+      throw safeGitHubError(
+        "Could not post the command reply. Check the PR before retrying.",
+        error,
+      );
     await createIssueComment(context.octokit, {
       owner: target.owner,
       repo: target.repo,
@@ -98,7 +106,15 @@ async function executeCommand(
   }
 
   const command = parsed.name as CommandName;
-  if (command !== "help" && parsed.name !== "label" && parsed.args.length > 0) {
+  if (command === "status")
+    return parsed.args.length ? renderHelp() : runStatusCommand(context.octokit, target);
+  if (command === "merge" && parsed.args.length === 1 && parsed.args[0] === "--dry-run")
+    return runMergeCommand(context.octokit, target, "--dry-run");
+  const pinned =
+    command === "merge" &&
+    parsed.args.length === 1 &&
+    /^[a-f0-9]{12,40}$/i.test(parsed.args[0] ?? "");
+  if (!pinned && command !== "help" && parsed.name !== "label" && parsed.args.length > 0) {
     return `Unexpected arguments for \`${command}\`.\n\n${renderHelp()}`;
   }
   if (command === "help") {
@@ -107,12 +123,15 @@ async function executeCommand(
       : `Unexpected arguments for \`help\`.\n\n${renderHelp()}`;
   }
 
-  const permission = await getCollaboratorPermission(context.octokit, {
-    owner: target.owner,
-    repo: target.repo,
-    username: callerLogin,
-  });
   const authorLogin = context.payload.issue.user?.login ?? "";
+  const permission =
+    command === "recheck" && callerLogin === authorLogin
+      ? "none"
+      : await getCollaboratorPermission(context.octokit, {
+          owner: target.owner,
+          repo: target.repo,
+          username: callerLogin,
+        });
   const auth = authorizeCommand({
     command,
     permission,
@@ -124,8 +143,6 @@ async function executeCommand(
   }
 
   switch (command) {
-    case "status":
-      return runStatusCommand(context.octokit, target);
     case "recheck":
       return runRecheckCommand(context.octokit, target);
     case "label":
@@ -133,7 +150,7 @@ async function executeCommand(
     case "rerun-ci":
       return runRerunCiCommand(context.octokit, target);
     case "merge":
-      return runMergeCommand(context.octokit, target);
+      return runMergeCommand(context.octokit, target, parsed.args[0]);
     case "revert":
       return runRevertCommand(context.octokit, target);
     default:

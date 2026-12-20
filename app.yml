@@ -1,4 +1,4 @@
-# GitHub App Manifest used by Probot's local setup flow.
+# GitHub App manifest defaults for a new app registration.
 # Editing this file does not change an already-registered GitHub App.
 # https://docs.github.com/apps/sharing-github-apps/registering-a-github-app-from-a-manifest
 
@@ -13,6 +13,7 @@ default_events:
   - pull_request_review
   - check_run
   - check_suite
+  - workflow_run
 
 default_permissions:
   metadata: read

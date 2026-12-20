@@ -14,6 +14,8 @@ export type PullRequestData = {
   mergeableState: string;
   baseBranch: string;
   headSha: string;
+  headRef?: string;
+  headRepoId?: number;
   authorLogin: string;
   authorType: string;
   htmlUrl: string;
@@ -42,6 +44,8 @@ export async function getPullRequest(
     mergeableState: data.mergeable_state,
     baseBranch: data.base.ref,
     headSha: data.head.sha,
+    headRef: data.head.ref,
+    headRepoId: data.head.repo?.id,
     authorLogin: data.user?.login ?? "",
     authorType: data.user?.type ?? "User",
     htmlUrl: data.html_url,
@@ -81,7 +85,9 @@ export async function listPullsForCommit(
     repo: target.repo,
     commit_sha: target.commit_sha,
   });
-  return data.map((pull) => pull.number);
+  return data
+    .filter((p) => p.state === "open" && p.head.sha === target.commit_sha)
+    .map((pull) => pull.number);
 }
 
 export async function mergePullRequest(
@@ -91,14 +97,16 @@ export async function mergePullRequest(
     sha: string;
     merge_method: "merge" | "squash" | "rebase";
   },
-): Promise<void> {
-  await octokit.rest.pulls.merge({
+): Promise<string | undefined> {
+  const { data } = await octokit.rest.pulls.merge({
     owner: target.owner,
     repo: target.repo,
     pull_number: target.pull_number,
     sha: target.sha,
     merge_method: target.merge_method,
   });
+  if (data.merged !== true) throw new Error("GitHub did not confirm the merge.");
+  return data.sha;
 }
 
 export async function listOpenPullRequests(
@@ -137,5 +145,6 @@ export async function getRepositoryMergeMethods(
   if (data.allow_merge_commit !== false) {
     return "merge";
   }
-  return "rebase";
+  if (data.allow_rebase_merge !== false) return "rebase";
+  throw new Error("No enabled merge method");
 }

@@ -8,29 +8,28 @@ export function isHelpCommand(command: ParsedCommand): boolean {
 }
 
 export function renderHelp(): string {
+  const commands = [
+    ["help", "Show this guide", "Anyone"],
+    ["status", "Explain CI, reviews and blockers", "Anyone"],
+    ["merge --dry-run", "Check readiness without merging", "Anyone"],
+    ["recheck", "Refresh labels and the PR summary", "Author or write+"],
+    ["rerun-ci", "Retry failed PR workflows on this commit", "Write+"],
+    ["label status:blocked", "Block a merge", "Write+"],
+    ["label -status:blocked", "Remove the manual block", "Write+"],
+    ["merge", "Merge the reviewed commit if all gates pass", "Maintain or admin"],
+    ["revert", "Open a separate revert PR", "Maintain or admin"],
+  ];
   return [
-    "Embedded32Bot commands",
+    "### Embedded32Bot commands",
+    "Post one command as a new, single-line comment in the PR conversation.",
     "",
-    `${BOT_MENTION} help`,
-    "    Show available commands.",
+    "| Command | Action | Who |",
+    "| --- | --- | --- |",
+    ...commands.map(
+      ([cmd, action, who]) =>
+        "| `" + BOT_MENTION + " " + cmd + "` | " + action + " | " + who + " |",
+    ),
     "",
-    `${BOT_MENTION} status`,
-    "    Show current PR status without changing labels or the status comment.",
-    "",
-    `${BOT_MENTION} recheck`,
-    "    Recompute classification, CI, reviews, labels, and the status comment.",
-    "",
-    `${BOT_MENTION} label status:blocked`,
-    "    Add or remove the human-controlled `status: blocked` label. Maintainers only.",
-    "    Classification labels are owned by automatic refresh and cannot be overridden here.",
-    "",
-    `${BOT_MENTION} rerun-ci`,
-    "    Re-run failed CI. Maintainers only.",
-    "",
-    `${BOT_MENTION} merge`,
-    "    Merge when all policy gates pass. Maintainers only.",
-    "",
-    `${BOT_MENTION} revert`,
-    "    Create a revert PR for a merged change. Maintainers only.",
+    "For a specific revision, append the first 12 or more characters of its commit SHA to `@embedded32bot merge`. A blocked request never queues a later merge.",
   ].join("\n");
 }

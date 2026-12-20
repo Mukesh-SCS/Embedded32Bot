@@ -34,11 +34,26 @@ const AREA_RULES: AreaRule[] = [
   { area: "area: bridge", test: (path) => isUnder(path, "embedded32-bridge") },
   { area: "area: simulation", test: (path) => isUnder(path, "embedded32-sim") },
   { area: "area: supervisor", test: (path) => isUnder(path, "embedded32-supervisor") },
-  { area: "area: cli", test: (path) => isUnder(path, "embedded32-cli") },
+  {
+    area: "area: cli",
+    test: (path) => isUnder(path, "embedded32-cli") || isUnder(path, "embedded32-tools"),
+  },
   { area: "area: sdk", test: (path) => /^embedded32-sdk-/.test(path) },
   { area: "area: dashboard", test: (path) => isUnder(path, "embedded32-dashboard") },
-  { area: "area: docs", test: (path) => isUnder(path, "docs") },
-  { area: "area: labs", test: (path) => isUnder(path, "labs") },
+  {
+    area: "area: docs",
+    test: (path) =>
+      isUnder(path, "docs") ||
+      isUnder(path, "apps/site") ||
+      (path.endsWith(".md") && !path.includes("/")),
+  },
+  {
+    area: "area: labs",
+    test: (path) =>
+      isUnder(path, "labs") ||
+      isUnder(path, "apps/demo") ||
+      path === "apps/site/public/vehicle-lab.html",
+  },
   {
     area: "area: release",
     test: (path) =>
