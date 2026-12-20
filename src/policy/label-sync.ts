@@ -10,7 +10,10 @@ export function statusLabelForState(input: {
   if (input.blocked) {
     return "status: blocked";
   }
-  if (input.checks.required.some((check) => check.state === "failed")) {
+  if (
+    input.checks.workflowFailures?.length ||
+    input.checks.required.some((check) => check.state === "failed")
+  ) {
     return "status: ci-failed";
   }
   if (input.changesRequested) {

@@ -24,6 +24,7 @@ export type RequiredCheckState = "passed" | "pending" | "failed" | "missing";
 export type RequiredCheckResult = {
   name: RequiredCheckName;
   state: RequiredCheckState;
+  runId?: number;
 };
 
 export type CheckRunInput = {
@@ -63,7 +64,7 @@ export function classifyCheckRun(run: CheckRunInput): "passed" | "pending" | "fa
   if (run.conclusion && FAILED_CONCLUSIONS.has(run.conclusion)) {
     return "failed";
   }
-  return "passed";
+  return run.conclusion === "success" ? "passed" : "failed";
 }
 
 export function evaluateChecks(runs: readonly CheckRunInput[]): CheckSummary {
@@ -100,7 +101,7 @@ export function evaluateChecks(runs: readonly CheckRunInput[]): CheckSummary {
     }
     const outcome = classifyCheckRun(run);
     if (outcome === "ignored" || outcome === "pending") {
-      return { name, state: "pending" };
+      return { name, state: outcome === "ignored" ? "failed" : "pending" };
     }
     if (outcome === "failed") {
       return { name, state: "failed" };

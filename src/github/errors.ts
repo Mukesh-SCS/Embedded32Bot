@@ -32,6 +32,11 @@ export function githubErrorFields(error: unknown): GitHubErrorFields {
 }
 
 export function denialForGitHubStatus(status: number | undefined, action: string): string {
+  if (status === 405)
+    return "GitHub declined the merge. Check branch rules, required reviews, and enabled merge methods.";
+  if (status === 401) return "GitHub App authentication failed. Check the installation and key.";
+  if (status === 404)
+    return "GitHub could not find that resource. Check the installation scope and repository permissions.";
   if (status === 403) {
     return `GitHub returned 403 while trying to ${action}. The GitHub App may be missing a required permission.`;
   }
@@ -42,4 +47,11 @@ export function denialForGitHubStatus(status: number | undefined, action: string
     return `GitHub returned 422 while trying to ${action}. The pull request state may have changed.`;
   }
   return `GitHub request failed while trying to ${action}.`;
+}
+
+// Octokit errors can contain authorization headers and request bodies.
+// Pass only the request ID and status through to Probot's error logger.
+export function safeGitHubError(message: string, error: unknown): Error {
+  const { github_status, github_request_id } = githubErrorFields(error);
+  return new Error(message, { cause: { github_status, github_request_id } });
 }

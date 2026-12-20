@@ -29,14 +29,14 @@ describe("area classification", () => {
   });
 
   test("leaves unknown paths unclassified", () => {
-    const result = classifyPullRequest([{ filename: "apps/site/index.html" }], {
+    const result = classifyPullRequest([{ filename: "unrecognized/index.html" }], {
       title: "Update site",
       body: "",
       authorLogin: "contributor",
       authorType: "User",
     });
     expect(result.areas).toEqual([]);
-    expect(result.unclassifiedPaths).toEqual(["apps/site/index.html"]);
+    expect(result.unclassifiedPaths).toEqual(["unrecognized/index.html"]);
   });
 });
 

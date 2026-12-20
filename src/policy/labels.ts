@@ -64,13 +64,10 @@ export const STRUCTURED_LABELS: readonly StructuredLabel[] = [
   ...COMPATIBILITY_LABELS,
 ];
 
-const BOT_MANAGED_PREFIXES = ["area:", "type:", "risk:", "status:", "release:"] as const;
-
 export function isBotManagedLabel(name: string): boolean {
   const normalized = name.trim().toLowerCase();
   return (
-    BOT_MANAGED_PREFIXES.some((prefix) => normalized.startsWith(prefix)) ||
-    normalized === "dependencies"
+    normalized !== "status: blocked" && STRUCTURED_LABELS.some((label) => label === normalized)
   );
 }
 

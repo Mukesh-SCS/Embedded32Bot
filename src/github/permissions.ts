@@ -12,7 +12,11 @@ export async function getCollaboratorPermission(
       repo: target.repo,
       username: target.username,
     });
-    return normalizePermission(data.permission);
+    const base = normalizePermission(data.permission);
+    // GitHub maps maintain to write and triage to read in the legacy field.
+    if (base === "write" && data.role_name === "maintain") return "maintain";
+    if (base === "read" && data.role_name === "triage") return "triage";
+    return base;
   } catch (error) {
     const fields = githubErrorFields(error);
     if (fields.github_status === 404) {

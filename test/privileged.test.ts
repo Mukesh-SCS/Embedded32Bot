@@ -212,14 +212,20 @@ describe("privileged commands", () => {
 
   test("reruns failed workflow jobs", async () => {
     nockPermission("contributor", "admin");
-    nockAnalysis();
+    nockAnalysis({ mockRuns: false });
     nock("https://api.github.com")
       .get(`/repos/${TARGET_OWNER}/${TARGET_REPOSITORY}/actions/runs`)
       .query(true)
       .reply(200, {
+        total_count: 1,
         workflow_runs: [
           {
             id: 55,
+            head_sha: HEAD_SHA,
+            check_suite_id: 101,
+            path: ".github/workflows/ci.yml",
+            event: "pull_request",
+            pull_requests: [{ number: 42, head: { sha: HEAD_SHA }, base: { ref: "main" } }],
             status: "completed",
             conclusion: "failure",
             html_url: "https://example.test/55",
@@ -240,11 +246,11 @@ describe("privileged commands", () => {
 
   test("reports when there is no failed CI to rerun", async () => {
     nockPermission("contributor", "admin");
-    nockAnalysis();
+    nockAnalysis({ mockRuns: false });
     nock("https://api.github.com")
       .get(`/repos/${TARGET_OWNER}/${TARGET_REPOSITORY}/actions/runs`)
       .query(true)
-      .reply(200, { workflow_runs: [] });
+      .reply(200, { total_count: 0, workflow_runs: [] });
     const comments = captureIssueComments();
 
     await probot.receive(

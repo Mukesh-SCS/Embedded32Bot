@@ -1,5 +1,5 @@
 import { TARGET_BASE_BRANCH } from "../config.js";
-import type { RequiredCheckResult } from "./required-checks.js";
+import { REQUIRED_CHECK_NAMES, type RequiredCheckResult } from "./required-checks.js";
 import type { RiskLevel } from "./risk.js";
 
 export type CheckSummary = {
@@ -9,6 +9,7 @@ export type CheckSummary = {
   names: string[];
   required: RequiredCheckResult[];
   optionalFailed: string[];
+  workflowFailures?: string[];
 };
 
 export type MergeInputs = {
@@ -40,7 +41,7 @@ export function evaluateMerge(input: MergeInputs): MergeDecision {
   if (input.merged) {
     return { allowed: false, reasons: ["pull request is already merged"] };
   }
-  if (input.state === "closed") {
+  if (input.state !== "open") {
     return { allowed: false, reasons: ["pull request is closed"] };
   }
   if (input.draft) {
@@ -52,7 +53,12 @@ export function evaluateMerge(input: MergeInputs): MergeDecision {
 
   reasons.push(...mergeabilityReasons(input.mergeable, input.mergeableState));
 
-  for (const check of input.checks.required) {
+  for (const name of REQUIRED_CHECK_NAMES) {
+    const check = input.checks.required.find((c) => c.name === name);
+    if (!check) {
+      reasons.push(`required check missing: ${name}`);
+      continue;
+    }
     if (check.state === "failed") {
       reasons.push(`required check failed: ${check.name}`);
     } else if (check.state === "pending") {
@@ -62,6 +68,8 @@ export function evaluateMerge(input: MergeInputs): MergeDecision {
     }
   }
 
+  for (const path of input.checks.workflowFailures ?? [])
+    reasons.push("workflow did not succeed: `" + path + "`");
   if (input.changesRequested) {
     reasons.push("changes requested");
   }
@@ -71,12 +79,10 @@ export function evaluateMerge(input: MergeInputs): MergeDecision {
   if (input.staleApprovals && input.trustedApprovals < 1) {
     reasons.push("approval is stale; head SHA changed after review");
   }
-  if (input.labels.includes("status: blocked")) {
+  if (input.labels.some((label) => label.trim().toLowerCase() === "status: blocked")) {
     reasons.push("status: blocked");
   }
-  if (input.labels.includes("status: needs-changes")) {
-    reasons.push("status: needs-changes");
-  }
+  // needs-changes is computed from live reviews. A stale bot label cannot veto a new approval.
 
   return { allowed: reasons.length === 0, reasons };
 }
@@ -100,7 +106,7 @@ function mergeabilityReasons(mergeable: boolean | null, mergeableState: string):
     return ["GitHub reports the pull request as blocked"];
   }
   if (state === "draft") {
-    return [];
+    return ["GitHub reports the pull request as a draft"];
   }
   if (MERGEABLE_STATES_OK.has(state)) {
     return [];

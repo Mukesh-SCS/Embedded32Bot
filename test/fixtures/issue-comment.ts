@@ -18,6 +18,7 @@ export type IssueCommentFixture = {
     id: number;
     body: string;
     user: {
+      id: number;
       login: string;
       type: "User" | "Bot";
     };
@@ -29,6 +30,7 @@ export type IssueCommentFixture = {
     };
   };
   sender: {
+    id: number;
     login: string;
     type: "User" | "Bot";
   };
@@ -72,6 +74,7 @@ export function issueCommentCreated(overrides: IssueCommentOverrides = {}): Issu
       body: overrides.body ?? "@embedded32bot help",
       user: {
         login: "contributor",
+        id: 922,
         type: senderType,
       },
     },
@@ -82,6 +85,7 @@ export function issueCommentCreated(overrides: IssueCommentOverrides = {}): Issu
       },
     },
     sender: {
+      id: 922,
       login: "contributor",
       type: senderType,
     },

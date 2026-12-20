@@ -1,76 +1,43 @@
 import type { Probot } from "probot";
-import { TARGET_OWNER, TARGET_REPOSITORY } from "../config.js";
-import { githubErrorFields } from "../github/errors.js";
+import { isTarget, TARGET_OWNER, TARGET_REPOSITORY } from "../config.js";
+import { isPrWorkflow } from "../github/actions.js";
 import { listPullsForCommit } from "../github/pull-requests.js";
-import { refreshPullRequest } from "../services/pr-analysis.js";
+import type { Refresh } from "./refresh.js";
 
-export function registerCheckHandlers(app: Probot): void {
-  app.on(["check_run.completed", "check_run.rerequested", "check_run.created"], async (context) => {
-    await refreshFromSha(
-      context,
-      context.payload.check_run.head_sha,
-      context.payload.check_run.pull_requests,
-    );
-  });
-
-  app.on(
-    ["check_suite.completed", "check_suite.requested", "check_suite.rerequested"],
-    async (context) => {
-      await refreshFromSha(
-        context,
-        context.payload.check_suite.head_sha,
-        context.payload.check_suite.pull_requests,
-      );
-    },
-  );
-}
-
-async function refreshFromSha(
-  context: {
-    octokit: Parameters<typeof refreshPullRequest>[0];
-    log: { error: (fields: object, message: string) => void };
-    id: string;
-    name: string;
-    payload: { repository: { owner: { login: string }; name: string } };
-  },
-  sha: string,
-  payloadPulls: readonly { number: number }[],
-): Promise<void> {
-  const { repository } = context.payload;
-  if (repository.owner.login !== TARGET_OWNER || repository.name !== TARGET_REPOSITORY) {
-    return;
-  }
-
-  const numbers =
-    payloadPulls.length > 0
-      ? payloadPulls.map((pull) => pull.number)
+export function registerCheckHandlers(app: Probot, refresh: Refresh): void {
+  async function update(
+    context: Parameters<Refresh>[0],
+    sha: string,
+    prs: readonly ({ number: number } | null)[] | null | undefined,
+  ) {
+    if (!isTarget(context.payload.repository) || !sha) return;
+    const linked = prs?.flatMap((p) => (p ? [p.number] : [])) ?? [];
+    const numbers = linked.length
+      ? linked
       : await listPullsForCommit(context.octokit, {
           owner: TARGET_OWNER,
           repo: TARGET_REPOSITORY,
           commit_sha: sha,
         });
-
-  for (const pull_number of numbers) {
-    try {
-      await refreshPullRequest(context.octokit, {
-        owner: TARGET_OWNER,
-        repo: TARGET_REPOSITORY,
-        pull_number,
-      });
-    } catch (error) {
-      const fields = githubErrorFields(error);
-      context.log.error(
-        {
-          event: context.name,
-          delivery_id: context.id,
-          repository: `${TARGET_OWNER}/${TARGET_REPOSITORY}`,
-          pr_number: pull_number,
-          github_status: fields.github_status,
-          github_request_id: fields.github_request_id,
-          err: fields.message,
-        },
-        "Failed to refresh pull request after check update",
-      );
-    }
+    for (const number of new Set(numbers)) await refresh(context, number, sha);
   }
+  app.on(["check_run.completed", "check_run.rerequested", "check_run.created"], async (c) => {
+    const run = c.payload.check_run;
+    await update(c, run.head_sha, run.pull_requests);
+  });
+  app.on(
+    ["check_suite.completed", "check_suite.requested", "check_suite.rerequested"],
+    async (c) => {
+      const suite = c.payload.check_suite;
+      await update(c, suite.head_sha, suite.pull_requests);
+    },
+  );
+  app.on(
+    ["workflow_run.requested", "workflow_run.in_progress", "workflow_run.completed"],
+    async (c) => {
+      const run = c.payload.workflow_run;
+      if (run.event === "pull_request" && isPrWorkflow(run.path))
+        await update(c, run.head_sha, run.pull_requests);
+    },
+  );
 }

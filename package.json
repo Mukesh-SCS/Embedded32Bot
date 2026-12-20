@@ -24,15 +24,18 @@
   "main": "lib/index.js",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "dev": "npm run build && probot run ./lib/index.js",
-    "start": "probot run ./lib/index.js",
+    "dev": "npm run build && npm start",
+    "start": "node lib/server.js",
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "preview": "npm run build --silent && node lib/preview.js",
+    "doctor": "npm run build --silent && node lib/doctor.js"
   },
   "dependencies": {
+    "@probot/get-private-key": "^2.1.1",
     "probot": "^14.3.2"
   },
   "devDependencies": {

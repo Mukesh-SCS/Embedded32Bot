@@ -35,7 +35,7 @@ export async function listPullReviews(
     stopWhenShortPage(),
   );
   return reviews.map((review) => ({
-    userLogin: review.user?.login ?? "",
+    userLogin: review.user?.type && review.user.type !== "User" ? "" : (review.user?.login ?? ""),
     state: review.state,
     commitId: review.commit_id ?? "",
   }));
@@ -52,10 +52,14 @@ export function summarizeReviews(
 ): ReviewSummary {
   const latest = new Map<string, PullReview>();
   for (const review of reviews) {
-    if (!review.userLogin || isBotLogin(review.userLogin) || review.state === "COMMENTED") {
+    if (
+      !review.userLogin ||
+      isBotLogin(review.userLogin) ||
+      !["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(review.state)
+    ) {
       continue;
     }
-    latest.set(review.userLogin, review);
+    latest.set(review.userLogin.toLowerCase(), review);
   }
 
   let humanApprovals = 0;
@@ -101,5 +105,5 @@ export function summarizeReviews(
 }
 
 export function isBotLogin(login: string): boolean {
-  return login.endsWith("[bot]") || login.toLowerCase() === BOT_LOGIN;
+  return login.toLowerCase().endsWith("[bot]") || login.toLowerCase() === BOT_LOGIN;
 }
